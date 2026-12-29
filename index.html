@@ -50,11 +50,11 @@ button.auto{background:#27ae60}
   <h2>選擇遊戲設定</h2>
   <div class="group">
     <strong>角色模式</strong>
-    <label><input type="radio" name="role" value="A主B奴" checked onchange="toggleMasterOption()"> A 主人 / B 奴隸</label>
-    <label><input type="radio" name="role" value="B主A奴" onchange="toggleMasterOption()"> B 主人 / A 奴隸</label>
-    <label><input type="radio" name="role" value="雙主" onchange="toggleMasterOption()"> 雙主人</label>
-    <label><input type="radio" name="role" value="雙奴" onchange="toggleMasterOption()"> 雙奴隸</label>
-    <label><input type="radio" name="role" value="朋友" onchange="toggleMasterOption()"> 朋友模式（無固定主奴）</label>
+    <label><input type="radio" name="role" value="A主B奴" checked onchange="toggleMasterOption()"> A主人（1號） / B奴隸（0號）</label>
+    <label><input type="radio" name="role" value="B主A奴" onchange="toggleMasterOption()"> B主人（0號） / A奴隸（1號）</label>
+    <label><input type="radio" name="role" value="雙主" onchange="toggleMasterOption()"> 雙主人（不分1/0）</label>
+    <label><input type="radio" name="role" value="雙奴" onchange="toggleMasterOption()"> 雙奴隸（不分1/0）</label>
+    <label><input type="radio" name="role" value="朋友" onchange="toggleMasterOption()"> 朋友模式（不分1/0）</label>
   </div>
   <div class="group">
     <strong>聖水</strong>
@@ -272,7 +272,7 @@ function updateUI() {
     if (t.wand > 0) parts.push("後庭棒：" + t.wand + "回");
     if (t.egg > 0) parts.push("跳蛋：" + t.egg + "回");
     if (t.clip > 0) parts.push("木夾：" + t.clip + "回");
-    if (t.cage >= 999) parts.push("貞操鎖：整場");
+    if (t.cage >= 999) parts.push("貞操鎖：至遊戲結束");
     else if (t.cage > 0) parts.push("貞操鎖：" + t.cage + "回");
     return parts.length ? "<br><small>" + parts.join("　") + "</small>" : "";
   }
@@ -299,7 +299,8 @@ function doMove(steps) {
   const p = turn;
   // Decrease remaining toy turns
   ["dildo","wand","egg","cage","clip"].forEach(k => {
-    if (toys[p][k] > 0) toys[p][k]--;
+    if (k === "cage" && toys[p][k] >= 999) { /* full game lock, no countdown */ }
+    else if (toys[p][k] > 0) toys[p][k]--;
   });
   pos[p] = Math.min(100, pos[p] + steps);
   updateUI();
@@ -474,20 +475,27 @@ function handleCell(cell, player) {
       const masterIdx = (roleMode === "A主B奴") ? 0 : 1;
       if (player === masterIdx && clothes[masterIdx] <= 0) {
         const slaveName = (roleMode === "A主B奴") ? "B" : "A";
-        let services = ["奴隸服務主人：口交30秒","奴隸服務主人：舔全身","奴隸服務主人：打手槍給主人","奴隸服務主人：掰開給主人看"];
-        // If master is 0 (bottom), add rimjob service
-        if (roleMode === "A主B奴" || roleMode === "B主A奴") {
-          // In current modes A主 is top, B主 is top. User wants when master is 0.
-          // We'll treat "主人為0" as the case where master prefers being bottom.
-          if (roleMode === "B主A奴") {
-            services.push("A服務B：舔B的屁眼");
-            services.push("A服務B：掰開B的屁眼並深入舔");
-            services.push("A服務B：用屌滿足B後繼續舔");
-          } else if (roleMode === "A主B奴") {
-            services.push("B服務A：口交");
-            services.push("B服務A：後庭被插入服務");
-            services.push("B服務A：虐乳後繼續含");
-          }
+        let services = [];
+        if (roleMode === "A主B奴") {
+          // 0號(B)服務1號主人(A)
+          services = [
+            "B服務A：口交並深喉",
+            "B服務A：舔A的身體",
+            "B服務A：被虐乳後繼續含住",
+            "B服務A：掰開給A看",
+            "B服務A：舔A的腳"
+          ];
+        } else if (roleMode === "B主A奴") {
+          // 1號(A)服務0號主人(B)
+          services = [
+            "A服務B：舔B的屁眼",
+            "A服務B：掰開B的屁眼並舔",
+            "A服務B：舔B全身",
+            "A服務B：被命令服務0號主人",
+            "A服務B：跪著給B踩"
+          ];
+        } else {
+          services = ["服務：口交","服務：舔身體","服務：掰開給看"];
         }
         popup("主人全裸", slaveName + " 服務：" + services[Math.floor(Math.random()*services.length)]);
         return;
