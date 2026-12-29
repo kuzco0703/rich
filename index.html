@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>男男調教大富翁</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft JhengHei",sans-serif;background:#111;color:#eee;padding:8px;max-width:100%;overflow-x:hidden}
+h1{text-align:center;color:#e74c3c;margin:8px 0;font-size:1.4em}
+.setup{max-width:520px;margin:10px auto;background:#1e1e1e;padding:16px;border-radius:12px}
+.setup h2{text-align:center;margin-bottom:12px;color:#f1c40f;font-size:1.2em}
+.group{margin:12px 0}
+.group label{display:block;margin:8px 0;cursor:pointer;font-size:1.05em}
+button.start{width:100%;background:#27ae60;color:#fff;border:none;padding:14px;border-radius:8px;font-size:1.15em;margin-top:12px;cursor:pointer}
+#game{display:none}
+.controls{text-align:center;margin:10px 0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+button{background:#8e44ad;color:#fff;border:none;padding:12px 18px;border-radius:8px;cursor:pointer;font-size:1em;min-width:100px}
+button.auto{background:#27ae60}
+.info{display:flex;flex-wrap:wrap;justify-content:space-around;margin:8px 0;font-size:0.95em;gap:6px}
+.board-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#1a1a1a;padding:6px;border-radius:8px;margin:8px 0}
+.board{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;min-width:500px}
+.cell{background:#333;font-size:0.7em;text-align:center;padding:6px 2px;min-height:42px;border-radius:4px;display:flex;align-items:center;justify-content:center}
+.cell.p0{outline:3px solid #3498db}
+.cell.p1{outline:3px solid #e74c3c}
+.cell.punish{background:#7b241c}
+.cell.strip{background:#b9770e}
+.cell.back{background:#1a5276}
+.cell.chance{background:#b7950b;color:#111}
+.cell.fate{background:#6c3483}
+.cell.safe{background:#196f3d}
+.log{background:#111;margin-top:10px;padding:8px;max-height:140px;overflow:auto;font-size:0.85em;border-radius:6px}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);align-items:center;justify-content:center;z-index:999;padding:10px}
+#modal .box{background:#222;padding:20px;border-radius:12px;max-width:90%;width:400px;text-align:center}
+@media (max-width:600px){
+  .board{min-width:480px;gap:2px}
+  .cell{font-size:0.65em;min-height:36px;padding:4px 1px}
+  button{padding:12px 14px;min-width:90px}
+  .info{font-size:0.85em}
+}
+@media (min-width:900px){
+  .board{min-width:700px}
+  .cell{font-size:0.75em;min-height:48px}
+}
+</style>
+</head>
+<body>
+
+<div class="setup" id="setup">
+  <h2>選擇遊戲設定</h2>
+  <div class="group">
+    <strong>角色模式</strong>
+    <label><input type="radio" name="role" value="A主B奴" checked onchange="toggleMasterOption()"> A 主人 / B 奴隸</label>
+    <label><input type="radio" name="role" value="B主A奴" onchange="toggleMasterOption()"> B 主人 / A 奴隸</label>
+    <label><input type="radio" name="role" value="雙主" onchange="toggleMasterOption()"> 雙主人</label>
+    <label><input type="radio" name="role" value="雙奴" onchange="toggleMasterOption()"> 雙奴隸</label>
+    <label><input type="radio" name="role" value="朋友" onchange="toggleMasterOption()"> 朋友模式（無固定主奴）</label>
+  </div>
+  <div class="group">
+    <strong>聖水</strong>
+    <label><input type="radio" name="holy" value="yes"> 有聖水</label>
+    <label><input type="radio" name="holy" value="no" checked> 無聖水</label>
+  </div>
+  <div class="group" id="masterPunishGroup" style="display:block">
+    <strong>主奴模式處罰對象</strong>
+    <label><input type="radio" name="masterPunish" value="slaveOnly" checked> 純虐奴（主人不受罰）</label>
+    <label><input type="radio" name="masterPunish" value="both"> 主人也可受罰</label>
+  </div>
+  <button class="start" onclick="startGame()">開始遊戲</button>
+</div>
+
+<div id="game">
+  <h1 id="gameTitle">男男調教大富翁</h1>
+  <div class="info" style="background:#1a1a1a;padding:8px;border-radius:8px;margin-bottom:8px">
+    <div style="width:100%;text-align:center;margin-bottom:4px">剩餘處罰回合</div>
+    <div id="infoA" style="color:#5dade2">A：<b id="pA">0</b>（衣 <b id="cA">4</b>）<span id="toyA"></span></div>
+    <div id="infoB" style="color:#ec7063">B：<b id="pB">0</b>（衣 <b id="cB">4</b>）<span id="toyB"></span></div>
+    <div>目前回合：<b id="turn">A</b></div>
+  </div>
+  <div class="controls">
+    <button class="auto" onclick="autoRoll()">自動擲骰</button>
+    <button onclick="manualRoll()">手動一次</button>
+    <button onclick="backToSetup()">回設定</button>
+  </div>
+  <div class="board-wrap"><div class="board" id="board"></div></div>
+  <div class="log" id="log"></div>
+</div>
+
+<div id="modal">
+  <div class="box">
+    <h3 id="mTitle" style="color:#f1c40f;margin-bottom:10px"></h3>
+    <p id="mDesc" style="line-height:1.5;white-space:pre-line"></p>
+    <button onclick="closeModal()" style="margin-top:12px">確定</button>
+  </div>
+</div>
+
+<script>
+let roleMode = "朋友";
+let hasHoly = false;
+let masterCanBePunished = false;
+let cageLocked = [false, false];
+let pos = [0, 0];
+let turn = 0;
+let clothes = [4, 4];
+let toys = [{dildo:0, wand:0, egg:0, cage:0, clip:0}, {dildo:0, wand:0, egg:0, cage:0, clip:0}]; // remaining turns
+let usedPuns = new Set();
+let types = [];
+let puns = [];
+
+function toggleMasterOption() {
+  const v = document.querySelector('input[name="role"]:checked').value;
+  document.getElementById("masterPunishGroup").style.display = (v === "A主B奴" || v === "B主A奴") ? "block" : "none";
+}
+function startGame() {
+  roleMode = document.querySelector('input[name="role"]:checked').value;
+  hasHoly = document.querySelector('input[name="holy"]:checked').value === "yes";
+  masterCanBePunished = false;
+  if (roleMode.includes("主") && roleMode.includes("奴")) {
+    const mp = document.querySelector('input[name="masterPunish"]:checked');
+    masterCanBePunished = mp && mp.value === "both";
+  }
+
+  // Large unique punishment pools (different counts = different)
+  const basePuns = [
+    "打屁股5下","打屁股10下","打屁股15下","打屁股20下","打屁股30下",
+    "用手打屁股10下","用手打屁股20下",
+    "用皮帶打屁股10下","用皮帶打屁股15下","用皮帶打屁股20下",
+    "用直尺打屁股10下","用直尺打屁股15下",
+    "用熱熔膠條打屁股10下","用熱熔膠條打屁股15下","用熱熔膠條打屁股20下",
+    "用皮帶打陰莖5下","用直尺打陰莖5下","用熱熔膠條打陰莖5下",
+    "打陰莖5下","打陰莖8下","打陰莖10下","打陰莖15下",
+    "打睪丸3下","打睪丸5下","打睪丸8下",
+    "後庭抽插5下","後庭抽插10下","後庭抽插15下","後庭抽插20下",
+    "蒙眼後打屁股10下","蒙眼後打屌8下","蒙眼後隨機虐打",
+    "冰塊貼龜頭20秒","冰塊貼屁眼15秒","冰塊交替刺激",
+    "腳踩陰莖並停留","腳踩陰莖碾動10秒","踩臉並舔腳底",
+    "反綁雙手維持掰開","反綁後被抽插10下","簡易拘束後檢查",
+    "邊緣控制到快射停","邊緣兩次不准射","強制軟掉失敗打屌",
+    "身上寫字並大聲念出","寫「賤」字在胸口","寫字後自拍",
+    "深喉練習並被拍臉","深喉計時30秒","自己打自己屁股10下",
+    "捏乳頭到求饒","拉包皮展示並報告","掰開後庭給檢查",
+    "打手槍30秒","打手槍60秒","打手槍90秒","打手槍120秒",
+    "被對方打手槍30秒","被對方打手槍60秒","自己打手槍到快射停",
+    "假陽具插入並抽插10下","假陽具插入並抽插15下","假陽具深插停留30秒",
+    "1根後庭棒抽插5下","1根後庭棒抽插10下","1根後庭棒抽插20下",
+    "後庭棒深入停留",
+    "跳蛋塞入後庭並震動30秒","跳蛋塞入後庭並震動60秒","跳蛋貼龜頭震動",
+    "1顆跳蛋塞入後庭","2顆跳蛋塞入後庭","3顆跳蛋塞入後庭",
+    "跳蛋塞入後全裸走幾步","假陽具與最多3顆跳蛋同時使用",
+    "2根後庭棒同時使用（極低機率）",
+    "木夾夾乳頭30秒","木夾夾乳頭60秒","木夾夾陰囊","木夾夾睪丸皮","木夾夾乳並打蛋","木夾夾睪丸皮30秒",
+    
+    "全裸轉圈被評價","仰臥張腿被玩弄","標準動作被拍屁股"
+  ];
+  if (hasHoly) {
+    basePuns.push("聖水淋身一次","聖水從胸淋到下","聖水入嘴含住","跪著張嘴接聖水","聖水淋後舔乾");
+  }
+
+  // Adjust pool by role
+  puns = [...basePuns];
+  if (roleMode === "A主B奴") {
+    // A is master (1/top), B is slave (0/bottom)
+    // Focus on abusing B and having B serve/satisfy A
+    puns = [
+      "B被打屁股後口交服務A",
+      "B被後庭插入並抽插後繼續服務",
+      "B被虐乳後舔A",
+      "B被命令深喉並被拍臉",
+      "B掰開屁眼給A檢查後被插入",
+      "B被邊緣後不准射，繼續服務A",
+      "B被打睪丸後用後庭服務A",
+      "B被要求持續含住A直到滿意",
+      "B被蒙眼後隨機虐再服務A",
+      "B被寫字後繼續當0號服務1號主人",
+      "B被假陽具插入後口交",
+      "B被後庭棒抽插後舔A"
+    ].concat(basePuns.map(x => "B：" + x));
+  } else if (roleMode === "B主A奴") {
+    // B is master (0/bottom), A is slave (1/top)
+    // Focus on abusing A in ways related to being the top, while satisfying B
+    puns = [
+      "A被要求插入B但中途被罰",
+      "A被打屁股後繼續服務B",
+      "A必須用屌滿足B後受罰",
+      "A被命令深喉後再被虐",
+      "A掰開給B看後被抽插",
+      "A被邊緣後不准射，繼續幹B",
+      "A被打睪丸後舔B屁眼",
+      "A被要求持續插入B直到B滿意",
+      "A被蒙眼後隨機虐再服務B",
+      "A被寫字後繼續當1號服務0號主人"
+    ].concat(basePuns.filter(x => !x.includes("插入") && !x.includes("幹")).map(x => "A：" + x));
+    if (!masterCanBePunished) {
+      // already targeted to slave
+    }
+  } else if (roleMode === "雙主") {
+    puns = basePuns.map(x => "互相／輪流：" + x).concat([
+      "比誰先求饒","比誰比較硬","輪流嘗試插入對方","互相踩屌"
+    ]);
+  } else if (roleMode === "雙奴") {
+    puns = basePuns.map(x => "一起／互相：" + x).concat([
+      "一起掰開給對方看","輪流被抽插並報告","比誰比較快射"
+    ]);
+  } else {
+    // friends
+    puns = basePuns.map(x => "輪流／互相：" + x);
+  }
+
+  // Board types
+  types = new Array(100).fill("punish");
+  types[0] = "start";
+  for (let i = 1; i <= 15; i++) types[i] = "strip";
+  types[9] = "cage"; // early single chastity cell
+  types[50] = "finish";
+  types[75] = "finish";
+  types[100] = "finish";
+  types[30] = "extraroll";
+  types[60] = "extraroll";
+  types[85] = "extraroll";
+  [20,28,35,42,50,58,65,72,80,88,93,97].forEach(p => types[p] = "safe");
+  [18,36,54,78,92].forEach(p => types[p] = "chance");
+  [22,44,66,84].forEach(p => types[p] = "fate");
+  [24,48,72,96].forEach(p => types[p] = "chain");
+  [60,70,75,85,90,95].forEach(p => types[p] = "back");
+  [68,82,99].forEach(p => types[p] = "return");
+
+  document.getElementById("setup").style.display = "none";
+  document.getElementById("game").style.display = "block";
+  document.getElementById("gameTitle").textContent = "男男調教大富翁 · " + roleMode + (hasHoly ? " · 有聖水" : " · 無聖水");
+
+  // Update info labels
+  const labelA = roleMode.includes("A主") ? "主人" : roleMode.includes("A奴") || roleMode==="雙奴" ? "奴隸" : roleMode==="雙主" ? "主人" : "玩家";
+  const labelB = roleMode.includes("B主") ? "主人" : roleMode.includes("B奴") || roleMode==="雙奴" ? "奴隸" : roleMode==="雙主" ? "主人" : "玩家";
+  document.getElementById("infoA").innerHTML = `<span style="color:#5dade2">A（${labelA}）：<b id="pA">0</b>（衣 <b id="cA">4</b>）<span id="toyA"></span></span>`;
+  document.getElementById("infoB").innerHTML = `<span style="color:#ec7063">B（${labelB}）：<b id="pB">0</b>（衣 <b id="cB">4</b>）<span id="toyB"></span></span>`;
+
+  buildBoard();
+  addLog("遊戲開始｜模式：" + roleMode + (hasHoly ? "｜含聖水" : "｜無聖水"));
+}
+
+function buildBoard() {
+  const b = document.getElementById("board");
+  b.innerHTML = "";
+  const map = {start:"起",strip:"脫",punish:"罰",safe:"安",chance:"機",fate:"命",chain:"連",back:"退",return:"回",cage:"鎖",finish:"終",extraroll:"進"};
+  for (let i = 0; i <= 100; i++) {
+    const d = document.createElement("div");
+    d.id = "c" + i;
+    d.className = "cell " + types[i];
+    d.textContent = map[types[i]] || i;
+    b.appendChild(d);
+  }
+  updateUI();
+}
+
+function updateUI() {
+  document.querySelectorAll(".cell").forEach(c => c.classList.remove("p0","p1"));
+  const ca = document.getElementById("c"+pos[0]);
+  const cb = document.getElementById("c"+pos[1]);
+  if (ca) ca.classList.add("p0");
+  if (cb) cb.classList.add("p1");
+  const pA = document.getElementById("pA");
+  const pB = document.getElementById("pB");
+  const cA = document.getElementById("cA");
+  const cB = document.getElementById("cB");
+  if (pA) pA.textContent = pos[0];
+  if (pB) pB.textContent = pos[1];
+  if (cA) cA.textContent = clothes[0];
+  if (cB) cB.textContent = clothes[1];
+  function toyText(t) {
+    let parts = [];
+    if (t.dildo > 0) parts.push("假陽具：" + t.dildo + "回");
+    if (t.wand > 0) parts.push("後庭棒：" + t.wand + "回");
+    if (t.egg > 0) parts.push("跳蛋：" + t.egg + "回");
+    if (t.clip > 0) parts.push("木夾：" + t.clip + "回");
+    if (t.cage >= 999) parts.push("貞操鎖：整場");
+    else if (t.cage > 0) parts.push("貞操鎖：" + t.cage + "回");
+    return parts.length ? "<br><small>" + parts.join("　") + "</small>" : "";
+  }
+  const toyA = document.getElementById("toyA");
+  const toyB = document.getElementById("toyB");
+  if (toyA) toyA.innerHTML = toyText(toys[0]);
+  if (toyB) toyB.innerHTML = toyText(toys[1]);
+  document.getElementById("turn").textContent = turn ? "B" : "A";
+}
+
+function dice(n) {
+  let s = 0;
+  for (let i = 0; i < n; i++) s += 1 + Math.floor(Math.random()*6);
+  return s;
+}
+function autoRoll() { doMove(dice(1)); }
+function manualRoll() {
+  const s = dice(1);
+  addLog((turn?"B":"A") + " 擲出 " + s);
+  doMove(s);
+}
+
+function doMove(steps) {
+  const p = turn;
+  // Decrease remaining toy turns
+  ["dildo","wand","egg","cage","clip"].forEach(k => {
+    if (toys[p][k] > 0) toys[p][k]--;
+  });
+  pos[p] = Math.min(100, pos[p] + steps);
+  updateUI();
+  const who = p ? "B" : "A";
+  addLog(who + " → 第 " + pos[p] + " 格");
+  if (pos[p] >= 100) {
+    popup("終點", who + " 到達終點！");
+    return;
+  }
+  handleCell(pos[p], p);
+  turn = 1 - turn;
+  updateUI();
+}
+
+function handleCell(cell, player) {
+  const who = player ? "B" : "A";
+  const t = types[cell];
+
+  if (t === "extraroll") {
+    const extra = dice(1);
+    pos[player] = Math.min(100, pos[player] + extra);
+    popup("再擲前進", who + " 再擲一次，前進 " + extra + " 格");
+    updateUI();
+    setTimeout(() => handleCell(pos[player], player), 400);
+    return;
+  }
+  if (t === "finish") {
+    pos[player] = 100;
+    popup("直達終點", who + " 直接到達終點附近！");
+    updateUI();
+    return;
+  }
+  if (t === "cage") {
+    let target = player;
+    let targetName = who;
+    // If pure slave mode, always lock the slave
+    if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+      target = (roleMode === "A主B奴") ? 1 : 0;
+      targetName = (roleMode === "A主B奴") ? "B" : "A";
+    }
+    cageLocked[target] = true;
+    toys[target].cage = 999;
+    let msg = targetName + " 被鎖上貞操鎖，整場遊戲鎖定\n之後所有虐屌改為虐蛋／虐乳";
+    if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+      msg += "\n\n對手可決定是否幫他剃陰毛";
+    }
+    popup("貞操鎖", msg);
+    updateUI();
+    return;
+  }
+
+  if (t === "start" || cell === 0) {
+    popup("起點", "平安");
+    return;
+  }
+
+  if (t === "strip") {
+    // Cell defines how many to remove
+    const stripPlans = [
+      {text: "脫掉1件衣物", num: 1},
+      {text: "脫掉1件衣物", num: 1},
+      {text: "脫掉2件衣物", num: 2},
+      {text: "再脫1件", num: 1}
+    ];
+    const plan = stripPlans[cell % stripPlans.length];
+    const original = plan.text;
+    if (clothes[player] > 0) {
+      const actual = Math.min(plan.num, clothes[player]);
+      clothes[player] -= actual;
+      let msg = "本格：" + original + "\n" + who + " 脫掉 " + actual + " 件";
+      if (clothes[player] <= 0) {
+        clothes[player] = 0;
+        msg += "\n已全裸（本格只執行脫衣）";
+        // If master is naked in pure-slave mode, slave must serve
+        if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+          const isMaster = (roleMode === "A主B奴" && player === 0) || (roleMode === "B主A奴" && player === 1);
+          if (isMaster) {
+            const slaveName = (roleMode === "A主B奴") ? "B" : "A";
+            msg += "\n主人已全裸，改由奴隸 " + slaveName + " 服務主人";
+          }
+        }
+      } else {
+        msg += "\n還剩 " + clothes[player] + " 件";
+      }
+      popup("脫衣格", msg);
+    } else {
+      // Already fully naked before this cell → alternative humiliation
+      let target = who;
+      if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+        target = (roleMode === "A主B奴") ? "B" : "A";
+      }
+      const humils = [
+        "拉開包皮仔細展示龜頭給對方檢查",
+        "跪下掰開屁眼接受近距離檢查",
+        "全裸轉圈讓對方評價身體",
+        "仰臥張腿接受陰部與後庭檢查",
+        "被手指玩弄龜頭並大聲報告感覺",
+        "維持掰開姿勢被拍打屁股"
+      ];
+      if (hasHoly) humils.push("仰臥接受聖水式檢查淋身");
+      const h = humils[Math.floor(Math.random()*humils.length)];
+      const msg = "本格原內容：" + original + "\n（此前已全裸，本格改為替代羞辱）\n" + target + "：" + h;
+      popup("全裸後替代檢查", msg);
+    }
+    updateUI();
+    return;
+  }
+
+  if (t === "chain") {
+    let target = who;
+    if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+      target = (roleMode === "A主B奴") ? "B" : "A";
+    }
+    popup("連環懲罰", target + "：打屁股後接抽插或打屌");
+    return;
+  }
+  if (t === "chance") {
+    let msg = "機會：";
+    if (roleMode.includes("主") && roleMode.includes("奴")) {
+      msg += Math.random()<0.3 ? "主人心情好，奴隸免罰一次" : "奴隸任務失敗，加重體罰";
+    } else if (roleMode === "雙主") {
+      msg += "兩人互相比賽，輸的接受處罰";
+    } else if (roleMode === "雙奴") {
+      msg += "一起接受更下賤的檢查或互相服務";
+    } else {
+      msg += "朋友間隨機一個色色小活動或輕罰";
+    }
+    if (hasHoly && Math.random()<0.4) msg += "（可包含聖水）";
+    popup("機會", msg);
+    return;
+  }
+  if (t === "fate") {
+    let msg = "命運：";
+    if (roleMode.includes("主") && roleMode.includes("奴")) {
+      msg += Math.random()<0.3 ? "奴隸獲得一次懇求機會" : "主人決定額外羞辱奴隸";
+    } else if (roleMode === "雙主") {
+      msg += "其中一人必須暫時當底部";
+    } else if (roleMode === "雙奴") {
+      msg += "兩人一起被要求做更暴露的動作";
+    } else {
+      msg += "隨機交換一個想對對方做的色色事情";
+    }
+    if (hasHoly && Math.random()<0.35) msg += "，或涉及聖水";
+    popup("命運", msg);
+    return;
+  }
+  if (t === "back") {
+    const n = 5 + Math.floor(Math.random()*6);
+    pos[player] = Math.max(0, pos[player] - n);
+    updateUI();
+    const newCell = pos[player];
+    popup("倒退", who + " 倒退 " + n + " 格，落到第 " + newCell + " 格，執行該格內容");
+    // Execute the landed cell after a short conceptual delay (immediate for simplicity)
+    setTimeout(() => handleCell(newCell, player), 300);
+    return;
+  }
+  if (t === "return") {
+    popup("回原點", who + " 回到起點");
+    pos[player] = 0;
+    updateUI();
+    return;
+  }
+  if (t === "punish") {
+    let target = who;
+    if (roleMode.includes("主") && roleMode.includes("奴") && !masterCanBePunished) {
+      // Force punish the slave
+      if (roleMode === "A主B奴") target = "B";
+      else if (roleMode === "B主A奴") target = "A";
+    }
+    // If master is naked in pure-slave mode, redirect to slave service
+    if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+      const masterIdx = (roleMode === "A主B奴") ? 0 : 1;
+      if (player === masterIdx && clothes[masterIdx] <= 0) {
+        const slaveName = (roleMode === "A主B奴") ? "B" : "A";
+        let services = ["奴隸服務主人：口交30秒","奴隸服務主人：舔全身","奴隸服務主人：打手槍給主人","奴隸服務主人：掰開給主人看"];
+        // If master is 0 (bottom), add rimjob service
+        if (roleMode === "A主B奴" || roleMode === "B主A奴") {
+          // In current modes A主 is top, B主 is top. User wants when master is 0.
+          // We'll treat "主人為0" as the case where master prefers being bottom.
+          if (roleMode === "B主A奴") {
+            services.push("A服務B：舔B的屁眼");
+            services.push("A服務B：掰開B的屁眼並深入舔");
+            services.push("A服務B：用屌滿足B後繼續舔");
+          } else if (roleMode === "A主B奴") {
+            services.push("B服務A：口交");
+            services.push("B服務A：後庭被插入服務");
+            services.push("B服務A：虐乳後繼續含");
+          }
+        }
+        popup("主人全裸", slaveName + " 服務：" + services[Math.floor(Math.random()*services.length)]);
+        return;
+      }
+    }
+    let available = puns.filter(x => !usedPuns.has(x));
+    if (available.length === 0) { usedPuns.clear(); available = [...puns]; }
+    const chosen = available[Math.floor(Math.random()*available.length)];
+    usedPuns.add(chosen);
+    // If chastity locked, replace dick-related with alternatives
+    if (cageLocked[player] && (chosen.includes("打陰莖") || chosen.includes("虐屌") || chosen.includes("打屌") || chosen.includes("踩陰莖") || chosen.includes("打手槍") || chosen.includes("邊緣") && chosen.includes("屌"))) {
+      const alts = ["打睪丸5下","打睪丸8下","捏乳頭到求饒","木夾夾乳頭30秒","木夾夾乳頭60秒","木夾夾陰囊","木夾夾睪丸皮","虐蛋後再打屁股","木夾夾乳並打蛋","木夾夾睪丸皮30秒"];
+      chosen = alts[Math.floor(Math.random()*alts.length)];
+    }
+    let extra = "";
+    const addTurns = 3 + Math.floor(Math.random()*8); // 3-10
+    if (chosen.includes("假陽具")) {
+      toys[player].dildo += addTurns;
+      extra = "\n假陽具停留 " + toys[player].dildo + " 回合";
+    } else if (chosen.includes("後庭棒")) {
+      toys[player].wand += addTurns;
+      extra = "\n後庭棒停留 " + toys[player].wand + " 回合";
+    } else if (chosen.includes("跳蛋")) {
+      toys[player].egg += addTurns;
+      extra = "\n跳蛋停留 " + toys[player].egg + " 回合";
+    } else if (chosen.includes("貞操鎖") || chosen.includes("貞操")) {
+      toys[player].cage += addTurns;
+      extra = "\n貞操鎖鎖定 " + toys[player].cage + " 回合";
+    } else if (chosen.includes("木夾")) {
+      toys[player].clip = 5;
+      extra = "\n木夾持續 5 回合";
+    }
+    popup("懲罰格", chosen + extra);
+    return;
+  }
+  popup("平安", "平安渡過");
+}
+
+function popup(title, desc) {
+  document.getElementById("mTitle").textContent = title;
+  document.getElementById("mDesc").textContent = desc;
+  document.getElementById("modal").style.display = "flex";
+}
+function backToSetup() {
+  document.getElementById("game").style.display = "none";
+  document.getElementById("setup").style.display = "block";
+  document.getElementById("modal").style.display = "none";
+  // reset state
+  pos = [0, 0];
+  turn = 0;
+  clothes = [4, 4];
+  document.getElementById("log").innerHTML = "";
+}
+function closeModal() {
+  document.getElementById("modal").style.display = "none";
+}
+function addLog(msg) {
+  const d = document.createElement("div");
+  d.textContent = msg;
+  d.style.borderBottom = "1px solid #333";
+  d.style.padding = "2px 0";
+  document.getElementById("log").prepend(d);
+}
+toggleMasterOption();
+</script>
+</body>
+</html>
