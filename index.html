@@ -90,6 +90,14 @@ button.auto{background:#27ae60}
   <div class="box">
     <h3 id="mTitle" style="color:#f1c40f;margin-bottom:10px"></h3>
     <p id="mDesc" style="line-height:1.5;white-space:pre-line"></p>
+    <div id="gridArea" style="margin:12px 0;display:none">
+      <div id="gridTarget" style="color:#f1c40f;margin-bottom:8px;font-weight:bold"></div>
+      <div id="poseGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:280px;margin:0 auto"></div>
+    </div>
+    <div id="timerArea" style="margin:12px 0;display:none">
+      <div id="timerDisplay" style="font-size:2em;color:#f1c40f;margin:8px 0">00:00</div>
+      <button id="startTimerBtn" onclick="startTimer()" style="background:#e67e22">開始倒數</button>
+    </div>
     <button onclick="closeModal()" style="margin-top:12px">確定</button>
   </div>
 </div>
@@ -307,7 +315,15 @@ function doMove(steps) {
   const who = p ? "B" : "A";
   addLog(who + " → 第 " + pos[p] + " 格");
   if (pos[p] >= 100) {
-    popup("終點", who + " 到達終點！");
+    let msg = who + " 到達終點！";
+    if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+      const isMaster = (roleMode === "A主B奴" && p === 0) || (roleMode === "B主A奴" && p === 1);
+      if (isMaster) {
+        const slaveName = (roleMode === "A主B奴") ? "B" : "A";
+        msg += "\n\n主人先到終點，" + slaveName + " 要被任意玩弄30分鐘";
+      }
+    }
+    popup("終點", msg);
     return;
   }
   handleCell(pos[p], p);
@@ -318,6 +334,24 @@ function doMove(steps) {
 function handleCell(cell, player) {
   const who = player ? "B" : "A";
   const t = types[cell];
+
+  // Strict: if pure-slave mode and this is the master, only service, no punishment
+  if ((roleMode === "A主B奴" || roleMode === "B主A奴") && !masterCanBePunished) {
+    const isMaster = (roleMode === "A主B奴" && player === 0) || (roleMode === "B主A奴" && player === 1);
+    if (isMaster && t !== "start" && t !== "safe" && t !== "finish" && t !== "extraroll" && t !== "back" && t !== "return") {
+      const slaveName = (roleMode === "A主B奴") ? "B" : "A";
+      let services = roleMode === "A主B奴"
+        ? ["B服務A：口交並深喉","B服務A：舔A的身體","B服務A：掰開屁股任主人玩弄30秒","B服務A：舔A的腳"]
+        : ["A服務B：舔B的屁眼","A服務B：掰開B的屁眼並舔","A服務B：舔B全身","A服務B：跪著給B踩"];
+      // If rear already has something inserted, change spread-ass to 3-min free play
+      const slaveIdx = (roleMode === "A主B奴") ? 1 : 0;
+      if (toys[slaveIdx].dildo > 0 || toys[slaveIdx].wand > 0 || toys[slaveIdx].egg > 0) {
+        services = services.map(s => s.includes("掰開") ? s.replace(/掰開屁股任主人玩弄30秒|掰開B的屁眼並舔/, "任主人玩弄3分鐘") : s);
+      }
+      popup("主人不受罰", slaveName + " 服務主人：" + services[Math.floor(Math.random()*services.length)]);
+      return;
+    }
+  }
 
   if (t === "extraroll") {
     const extra = dice(1);
@@ -482,7 +516,7 @@ function handleCell(cell, player) {
             "B服務A：口交並深喉",
             "B服務A：舔A的身體",
             "B服務A：被虐乳後繼續含住",
-            "B服務A：掰開給A看",
+            "B服務A：掰開屁股任主人玩弄30秒",
             "B服務A：舔A的腳"
           ];
         } else if (roleMode === "B主A奴") {
@@ -507,8 +541,11 @@ function handleCell(cell, player) {
     usedPuns.add(chosen);
     // If chastity locked, replace dick-related with alternatives
     if (cageLocked[player] && (chosen.includes("打陰莖") || chosen.includes("虐屌") || chosen.includes("打屌") || chosen.includes("踩陰莖") || chosen.includes("打手槍") || chosen.includes("邊緣") && chosen.includes("屌"))) {
-      const alts = ["打睪丸5下","打睪丸8下","捏乳頭到求饒","木夾夾乳頭30秒","木夾夾乳頭60秒","木夾夾陰囊","木夾夾睪丸皮","虐蛋後再打屁股","木夾夾乳並打蛋","木夾夾睪丸皮30秒"];
-      chosen = alts[Math.floor(Math.random()*alts.length)];
+      const poses = ["跪趴","側躺抬腿","仰臥張腿","站立掰開","跪姿低頭","趴姿翹臀","仰臥抱腿","側身蜷縮","跪姿後仰"];
+      const grid = [];
+      for (let i = 0; i < 9; i++) grid.push(poses[i % poses.length]);
+      const target = grid[Math.floor(Math.random()*9)];
+      chosen = "拍指定狗姿九宮格\n指定姿勢：" + target + "\n（九宮格隨機出現，拍中指定姿勢）";
     }
     let extra = "";
     const addTurns = 3 + Math.floor(Math.random()*8); // 3-10
@@ -538,6 +575,40 @@ function popup(title, desc) {
   document.getElementById("mTitle").textContent = title;
   document.getElementById("mDesc").textContent = desc;
   document.getElementById("modal").style.display = "flex";
+  // Check for time limit
+  let timeMatch = desc.match(/(\d+)秒/);
+  let minMatch = desc.match(/(\d+)分鐘/);
+  if (minMatch) {
+    timerSeconds = parseInt(minMatch[1]) * 60;
+  } else if (timeMatch) {
+    timerSeconds = parseInt(timeMatch[1]);
+  } else {
+    timerSeconds = 0;
+  }
+  // Dog pose photo assignment
+  if (desc.includes("九宮格") || desc.includes("狗姿")) {
+    const poses = ["跪趴","側躺抬腿","仰臥張腿","站立掰開","跪姿低頭","趴姿翹臀","仰臥抱腿","側身蜷縮","跪姿後仰"];
+    const target = poses[Math.floor(Math.random()*poses.length)];
+    document.getElementById("gridTarget").textContent = "請用指定姿勢拍照：" + target;
+    document.getElementById("poseGrid").innerHTML = "<div style='grid-column:1/-1;padding:10px;color:#ccc'>完成拍照後按確定</div>";
+    document.getElementById("gridArea").style.display = "block";
+  } else {
+    document.getElementById("gridArea").style.display = "none";
+  }
+
+  if (timerSeconds > 0) {
+    const mm = Math.floor(timerSeconds / 60);
+    const ss = timerSeconds % 60;
+    document.getElementById("timerDisplay").textContent = 
+      String(mm).padStart(2,"0") + ":" + String(ss).padStart(2,"0");
+    document.getElementById("timerArea").style.display = "block";
+    document.getElementById("startTimerBtn").disabled = false;
+    document.getElementById("startTimerBtn").textContent = "開始倒數";
+    document.getElementById("timerDisplay").style.color = "#f1c40f";
+  } else {
+    document.getElementById("timerArea").style.display = "none";
+  document.getElementById("gridArea").style.display = "none";
+  }
 }
 function backToSetup() {
   document.getElementById("game").style.display = "none";
@@ -549,8 +620,41 @@ function backToSetup() {
   clothes = [4, 4];
   document.getElementById("log").innerHTML = "";
 }
+let timerInterval = null;
+let timerSeconds = 0;
+
+function startTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  const btn = document.getElementById("startTimerBtn");
+  btn.disabled = true;
+  btn.textContent = "倒數中...";
+  timerInterval = setInterval(() => {
+    timerSeconds--;
+    const m = Math.floor(timerSeconds / 60);
+    const s = timerSeconds % 60;
+    document.getElementById("timerDisplay").textContent = 
+      String(m).padStart(2,"0") + ":" + String(s).padStart(2,"0");
+    if (timerSeconds <= 0) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      document.getElementById("timerDisplay").textContent = "時間到！";
+      document.getElementById("timerDisplay").style.color = "#e74c3c";
+      btn.textContent = "已完成";
+    }
+  }, 1000);
+}
+
 function closeModal() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
   document.getElementById("modal").style.display = "none";
+  document.getElementById("timerArea").style.display = "none";
+  document.getElementById("gridArea").style.display = "none";
+  document.getElementById("startTimerBtn").disabled = false;
+  document.getElementById("startTimerBtn").textContent = "開始倒數";
+  document.getElementById("timerDisplay").style.color = "#f1c40f";
 }
 function addLog(msg) {
   const d = document.createElement("div");
