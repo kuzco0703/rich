@@ -89,7 +89,7 @@ button.auto{background:#27ae60}
 <div id="modal">
   <div class="box">
     <h3 id="mTitle" style="color:#f1c40f;margin-bottom:10px"></h3>
-    <p id="mDesc" style="line-height:1.5;white-space:pre-line"></p>
+    <div id="mDesc" style="line-height:1.6;text-align:left;max-height:60vh;overflow:auto"></div>
     <div id="gridArea" style="margin:12px 0;display:none">
       <div id="gridTarget" style="color:#f1c40f;margin-bottom:8px;font-weight:bold"></div>
       <div id="poseGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:280px;margin:0 auto"></div>
@@ -112,6 +112,7 @@ let turn = 0;
 let clothes = [4, 4];
 let toys = [{dildo:0, wand:0, egg:0, cage:0, clip:0}, {dildo:0, wand:0, egg:0, cage:0, clip:0}]; // remaining turns
 let usedPuns = new Set();
+let records = {A: [], B: []};
 let types = [];
 let puns = [];
 
@@ -322,8 +323,28 @@ function doMove(steps) {
         const slaveName = (roleMode === "A主B奴") ? "B" : "A";
         msg += "\n\n主人先到終點，" + slaveName + " 要被任意玩弄30分鐘";
       }
+    } else if (roleMode === "雙主" || roleMode === "雙奴" || roleMode === "朋友") {
+      const opponent = p === 0 ? "B" : "A";
+      msg += "\n\n" + who + " 最先到達終點，可任意玩弄 " + opponent + " 30分鐘";
     }
-    popup("終點", msg);
+    let summary = "<div style='text-align:center;font-size:1.1em;margin-bottom:10px'>" + msg.replace(/\n/g,"<br>") + "</div>";
+    summary += "<div style='border-top:1px solid #444;margin:8px 0;padding-top:8px;text-align:center;color:#f1c40f'>懲罰結算</div>";
+    ["A","B"].forEach(name => {
+      const color = name === "A" ? "#5dade2" : "#ec7063";
+      const list = records[name];
+      summary += "<div style='margin:10px 0;padding:8px;background:#1a1a1a;border-radius:6px;border-left:4px solid " + color + "'>";
+      summary += "<b style='color:" + color + "'>" + name + "</b>（共 " + list.length + " 次）<br>";
+      if (list.length === 0) summary += "<span style='color:#888'>無</span>";
+      else {
+        const count = {};
+        list.forEach(x => count[x] = (count[x]||0)+1);
+        Object.keys(count).forEach(k => {
+          summary += "<div style='margin:3px 0;padding-left:8px'>・" + k + " <span style='color:#f1c40f'>×" + count[k] + "</span></div>";
+        });
+      }
+      summary += "</div>";
+    });
+    popup("終點", summary);
     return;
   }
   handleCell(pos[p], p);
@@ -572,8 +593,13 @@ function handleCell(cell, player) {
 }
 
 function popup(title, desc) {
+  // Record punishment
+  if (title.includes("懲罰") || title.includes("服務") || title.includes("替代") || title.includes("貞操") || title.includes("連環")) {
+    const who = turn ? "B" : "A";
+    records[who].push(desc.split("\n")[0]);
+  }
   document.getElementById("mTitle").textContent = title;
-  document.getElementById("mDesc").textContent = desc;
+  document.getElementById("mDesc").innerHTML = desc.replace(/\n/g, "<br>");
   document.getElementById("modal").style.display = "flex";
   // Check for time limit
   let timeMatch = desc.match(/(\d+)秒/);
